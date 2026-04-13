@@ -1,160 +1,266 @@
-# Mercadona Semanal — Project Context
+# PlanEat — Planificador de menús grupales
 
-## What is this
+## Qué es
 
-Weekly meal planning PWA, Mercadona-only. Users plan 7 days of meals (breakfast, lunch, dinner), pick recipes built from Mercadona products, and get an auto-generated shopping list.
-
-No backend. No auth. Everything in localStorage.
+App web mobile-first para planificar menús y listas de la compra en grupo (viajes, familia, fiestas).
+Cada persona tiene perfil con intolerancias y preferencias. La IA genera menús ajustados al grupo y presupuesto. La lista de la compra es colaborativa con precios de Mercadona.
 
 ## Stack
 
-- **Framework:** Next.js 14 (App Router)
-- **Language:** TypeScript
-- **Styles:** Tailwind CSS v3
-- **State:** Zustand + localStorage persistence
-- **Data:** Static JSON — Mercadona products + curated recipes
-- **Deployment target:** Vercel (PWA via next-pwa)
+- **Frontend:** Next.js 14 App Router + TypeScript + Tailwind CSS
+- **Backend/DB/Auth:** Supabase (PostgreSQL + Auth + Realtime)
+- **IA:** Google Gemini Flash (gratis, genera menús en JSON)
+- **Precios:** API unofficial Mercadona (tienda.mercadona.es/api/categories/)
+- **Deploy:** Vercel (gratis)
 
-## Design system
+## Variables de entorno (.env.local)
 
-- **Mobile-first.** Max-width 430px, centered on desktop.
-- **No emojis. Ever.**
-- **No rounded corners overload** — 4px radius max on cards.
-- **Typography:** Inter (system fallback)
-- **Palette:**
-  - Background: `#FAFAFA`
-  - Surface: `#FFFFFF`
-  - Text primary: `#111111`
-  - Text secondary: `#6B6B6B`
-  - Accent: `#00703C` (Mercadona green — used sparingly, never as fill)
-  - Border: `#E5E5E5`
-- **No box-shadows** — use borders instead
-- **Bottom navigation** — 4 tabs: Semana / Recetas / Lista / Buscar
+```
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+GEMINI_API_KEY=
+```
 
-## App structure
+## Diseño
+
+- Mobile-first, max-width 430px centrado en desktop
+- Sin emojis
+- Paleta: bg #FAFAFA · surface #FFFFFF · primary #111 · secondary #6B6B6B · accent #00703C · border #E5E5E5
+- Sin sombras, borders de 1px
+- Tipografía: Inter / system-ui
+- Bottom nav en páginas interiores (4 tabs: Grupos / Perfil / ...)
+
+## Base de datos — Schema completo
+
+Ver: `supabase/schema.sql`
+
+## Estructura de rutas
+
+```
+/                          → redirect a /grupos si auth, si no a /auth
+/auth                      → login / registro
+/perfil                    → setup perfil + intolerancias + preferencias globales
+/grupos                    → lista de grupos del usuario
+/grupos/nuevo              → crear grupo
+/grupos/unirse             → unirse con código
+/grupos/[id]               → dashboard del grupo
+/grupos/[id]/preferencias  → cuestionario de preferencias para ese grupo
+/grupos/[id]/menu          → opciones de menú + votación
+/grupos/[id]/lista         → lista de la compra colaborativa
+/grupos/[id]/ajustes       → settings del grupo (solo admins)
+```
+
+## Estructura de archivos
 
 ```
 /app
-  layout.tsx          — Root layout, bottom nav, meta
-  page.tsx            — Weekly menu (home)
-  /recetas
-    page.tsx          — Recipe catalog, filterable by meal type
+  layout.tsx
+  page.tsx                    → redirect
+  /auth/page.tsx
+  /perfil/page.tsx
+  /grupos
+    page.tsx
+    /nuevo/page.tsx
+    /unirse/page.tsx
     /[id]
-      page.tsx        — Recipe detail + add to menu
-  /lista
-    page.tsx          — Shopping list, checkable, grouped by category
-  /buscar
-    page.tsx          — Full-text search across recipes and products
+      layout.tsx              → carga grupo, bottom nav interior
+      page.tsx                → dashboard
+      /preferencias/page.tsx
+      /menu/page.tsx
+      /lista/page.tsx
+      /ajustes/page.tsx
 
 /components
+  /ui                         → primitivos: Button, Input, Badge, Card, Checkbox
   BottomNav.tsx
-  WeekGrid.tsx        — 7-day grid, tap a slot to pick a recipe
-  MealSlot.tsx        — Single slot in the grid (day + meal type)
-  RecipeCard.tsx
-  RecipeDetail.tsx
+  GroupCard.tsx
+  PreferenceForm.tsx
+  MenuOption.tsx
   ShoppingList.tsx
-  SearchBar.tsx
 
-/store
-  menuStore.ts        — Weekly menu state (Zustand)
-  listStore.ts        — Shopping list state (Zustand)
-
-/data
-  products.ts         — ~80 Mercadona products with price, category, unit
-  recipes.ts          — ~25 recipes referencing product IDs
+/lib
+  supabase.ts                 → cliente Supabase (browser)
+  supabase-server.ts          → cliente Supabase (server)
+  mercadona.ts                → wrapper API Mercadona
+  gemini.ts                   → wrapper Gemini + prompt de generación de menú
+  utils.ts
 
 /types
-  index.ts            — All shared types
+  index.ts                    → todos los tipos
+
+/supabase
+  schema.sql                  → schema completo ejecutar en Supabase SQL editor
 ```
 
-## Data types
+## Tipos principales
 
 ```ts
+type DietaryRestriction = 'lactosa' | 'gluten' | 'vegano' | 'vegetariano' | 'frutos-secos' | 'huevo' | 'marisco'
+type GroupType = 'viaje' | 'familia' | 'fiesta' | 'otro'
 type MealType = 'desayuno' | 'comida' | 'cena'
+type MemberRole = 'admin' | 'member'
+type MenuStatus = 'borrador' | 'votando' | 'cerrado'
 
-interface Product {
+interface Profile {
+  id: string
+  user_id: string
+  name: string
+  avatar_url?: string
+  restrictions: DietaryRestriction[]
+  dislikes: string[]           // ingredientes que no le gustan
+}
+
+interface Group {
   id: string
   name: string
-  brand: string       // always "Hacendado" or product brand at Mercadona
-  category: ProductCategory
-  price: number       // EUR
-  unit: string        // "kg", "ud", "l", "g", "pack"
-  imageSlug?: string
+  type: GroupType
+  budget_per_person: number    // EUR
+  duration_days: number
+  invite_code: string          // 6 chars uppercase
+  created_by: string
 }
 
-type ProductCategory =
-  | 'frutas-verduras'
-  | 'carnes-pescados'
-  | 'lacteos-huevos'
-  | 'pasta-arroz-legumbres'
-  | 'conservas'
-  | 'pan-bolleria'
-  | 'bebidas'
-  | 'aceites-salsas'
-  | 'congelados'
-
-interface Ingredient {
-  productId: string
-  quantity: number
-  unit: string
+interface GroupMember {
+  group_id: string
+  profile_id: string
+  role: MemberRole
+  preferences_done: boolean
 }
 
-interface Recipe {
+interface GroupPreferences {
   id: string
+  group_id: string
+  profile_id: string
+  // Desayuno
+  breakfast_style: 'dulce' | 'salado' | 'ambos'
+  breakfast_items: string[]    // ['bolleria', 'tostadas', 'fruta', ...]
+  takes_coffee: boolean
+  coffee_type?: string
+  takes_juice: boolean
+  // Bebidas (almuerzo/cena)
+  drinks: DrinkPreference[]
+}
+
+interface DrinkPreference {
+  type: string                 // 'cerveza', 'vino-blanco', 'vino-tinto', 'agua', 'refresco', ...
+  daily_quantity: number
+}
+
+interface MenuOption {
+  id: string
+  menu_id: string
+  day: number
+  meal_type: MealType
+  option_index: 1 | 2 | 3
   name: string
-  mealType: MealType
-  servings: number
-  time: number        // minutes
-  ingredients: Ingredient[]
-  steps: string[]
-  tags: string[]      // e.g. ['vegetariano', 'rapido', 'economico']
-}
-
-interface DayPlan {
-  date: string        // ISO date string
-  desayuno?: string   // recipe id
-  comida?: string
-  cena?: string
-}
-
-interface WeekMenu {
-  weekStart: string   // ISO monday date
-  days: DayPlan[]     // always 7 items
+  description: string
+  ingredients: { product_id?: string; name: string; quantity: string; estimated_price: number }[]
+  total_cost: number
+  votes: number
 }
 
 interface ShoppingItem {
-  productId: string
-  totalQuantity: number
-  unit: string
+  id: string
+  list_id: string
+  subcategory_id?: string
+  name: string
+  quantity?: string
+  price?: number
+  mercadona_product_id?: string
+  added_by: string
   checked: boolean
+  deleted: boolean
 }
 ```
 
-## Key decisions
+## Flujos clave
 
-- **No scraping.** Products are a hand-curated static list (~80 items) with real Mercadona names and approximate real prices.
-- **Week starts Monday.** The current week loads by default. Users can navigate forward/backward.
-- **Shopping list is derived.** It recomputes from the active week's recipes whenever the menu changes — no separate manual entry.
-- **Servings are fixed at 2** for now (simplest MVP).
+### Crear grupo
+1. Nombre + tipo + presupuesto/persona + días
+2. Se genera invite_code de 6 chars
+3. Creator → admin automático
 
-## Commands
+### Unirse
+1. Introduce código → encuentra grupo
+2. Se añade como member
+3. Redirige a /grupos/[id]/preferencias si no ha rellenado
 
-```bash
-# dev
-npm run dev
+### Cuestionario de preferencias
+- Desayuno: dulce/salado → opciones específicas → café → zumo
+- Bebidas: tarjetas de cada tipo, el usuario selecciona cuántas/día
+- Se aplican automáticamente las restricciones del perfil (si hay leche → sin lactosa)
 
-# build
-npm run build
+### Generación de menú (admin)
+1. Recoge todos los profiles + preferencias del grupo
+2. Consulta productos Mercadona para tener precios reales
+3. Envía prompt a Gemini Flash con: restricciones, preferencias, budget, días
+4. Gemini devuelve JSON: 3 opciones por cada comida por día
+5. Se guarda en DB, estado → 'votando'
 
-# type check
-npx tsc --noEmit
+### Votación
+- Cada miembro vota 1 opción por comida por día
+- Admin cierra votación → gana la más votada
+- Estado → 'cerrado'
+
+### Lista de la compra
+- Se genera de los ingredientes del menú ganador
+- Subcarpeta "Mercadona" por defecto con los items + precios
+- Cualquiera puede: añadir items, tacharlos (checked)
+- Solo admins: eliminar items definitivamente, crear subcarpetas
+
+## API Mercadona (unofficial)
+
+```
+Base: https://tienda.mercadona.es/api
+GET /categories/                          → árbol de categorías
+GET /categories/{id}/                     → productos de una categoría
+GET /search/?query={q}&lang=es&wh=vlc1   → búsqueda
+```
+Respuesta producto: { id, display_name, price_instructions: { unit_price } }
+
+## Prompt de Gemini (generación de menú)
+
+```
+Eres un experto en nutrición y cocina española.
+Genera un menú para {days} días para un grupo de {n} personas.
+
+RESTRICCIONES DEL GRUPO:
+{restrictions_list}
+
+PREFERENCIAS:
+{preferences_summary}
+
+PRESUPUESTO: {budget}€ por persona en total ({budget/days}€/día/persona)
+
+Para cada día genera exactamente 3 opciones para comida y 3 para cena.
+Usa productos que se puedan comprar en Mercadona.
+
+Responde SOLO con JSON válido:
+{
+  "days": [
+    {
+      "day": 1,
+      "comida": [
+        { "name": "...", "description": "...", "ingredients": [{"name":"...","quantity":"...","estimated_price":0.0}], "total_cost": 0.0 },
+        ...
+      ],
+      "cena": [...]
+    }
+  ]
+}
 ```
 
-## What not to do
+## Estado actual
 
-- No emojis in UI, ever
-- No Tailwind `rounded-xl` or bigger
-- No gradient backgrounds
-- No card shadows — use 1px borders
-- No AI-looking copy ("Descubre recetas increíbles!")
-- Keep components under 150 lines — split if bigger
+- [x] CLAUDE.md escrito
+- [x] Schema SQL escrito (supabase/schema.sql)
+- [x] Tipos TypeScript
+- [x] Lib: supabase, mercadona, gemini
+- [ ] UI primitivos
+- [ ] Auth page
+- [ ] Perfil page
+- [ ] Grupos page
+- [ ] Grupo dashboard
+- [ ] Preferencias page
+- [ ] Menu page
+- [ ] Lista page

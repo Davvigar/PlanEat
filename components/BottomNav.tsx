@@ -4,10 +4,8 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
 const tabs = [
-  { href: '/', label: 'Semana' },
-  { href: '/recetas', label: 'Recetas' },
-  { href: '/lista', label: 'Lista' },
-  { href: '/buscar', label: 'Buscar' },
+  { href: '/grupos', label: 'Grupos' },
+  { href: '/perfil', label: 'Perfil' },
 ]
 
 export default function BottomNav() {
@@ -17,18 +15,14 @@ export default function BottomNav() {
     <nav className="fixed bottom-0 left-0 right-0 z-50 bg-surface border-t border-border">
       <div className="mx-auto max-w-mobile flex">
         {tabs.map((tab) => {
-          const active =
-            pathname === tab.href ||
-            (tab.href !== '/' && pathname.startsWith(tab.href))
+          const active = pathname === tab.href || pathname.startsWith(tab.href)
           return (
             <Link
               key={tab.href}
               href={tab.href}
               className={[
                 'flex-1 py-3.5 text-center text-xs font-medium tracking-wide transition-colors',
-                active
-                  ? 'text-accent border-t-2 border-accent -mt-px'
-                  : 'text-secondary hover:text-primary',
+                active ? 'text-accent border-t-2 border-accent -mt-px' : 'text-secondary hover:text-primary',
               ].join(' ')}
             >
               {tab.label}

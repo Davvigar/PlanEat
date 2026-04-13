@@ -1,13 +1,13 @@
-import WeekGrid from '@/components/WeekGrid'
+import { redirect } from 'next/navigation'
+import { createClient } from '@/lib/supabase-server'
 
-export default function HomePage() {
-  return (
-    <div>
-      <header className="px-4 pt-8 pb-4 border-b border-border">
-        <h1 className="text-xl font-semibold text-primary">Esta semana</h1>
-        <p className="text-sm text-secondary mt-0.5">Productos Mercadona</p>
-      </header>
-      <WeekGrid />
-    </div>
-  )
+export default async function RootPage() {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+
+  if (user) {
+    redirect('/grupos')
+  } else {
+    redirect('/auth')
+  }
 }

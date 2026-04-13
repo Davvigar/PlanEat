@@ -7,12 +7,10 @@
     font-family: Inter, system-ui, -apple-system, sans-serif;
     -webkit-tap-highlight-color: transparent;
   }
-
   body {
     @apply bg-bg text-primary;
     overscroll-behavior: none;
   }
-
   * {
     -webkit-font-smoothing: antialiased;
   }
