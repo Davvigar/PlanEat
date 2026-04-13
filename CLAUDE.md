@@ -254,13 +254,25 @@ Responde SOLO con JSON válido:
 
 - [x] CLAUDE.md escrito
 - [x] Schema SQL escrito (supabase/schema.sql)
-- [x] Tipos TypeScript
-- [x] Lib: supabase, mercadona, gemini
-- [ ] UI primitivos
-- [ ] Auth page
-- [ ] Perfil page
-- [ ] Grupos page
-- [ ] Grupo dashboard
-- [ ] Preferencias page
-- [ ] Menu page
-- [ ] Lista page
+- [x] Tipos TypeScript (types/index.ts)
+- [x] Lib: supabase, supabase-server, mercadona, gemini, utils
+- [x] UI primitivos: Button, Input, Badge
+- [x] BottomNav
+- [x] Auth page (login + registro)
+- [x] Perfil page (intolerancias + dislikes)
+- [x] Grupos page (lista de grupos)
+- [x] Grupos/nuevo page (crear grupo)
+- [x] Grupos/unirse page (unirse con código)
+- [x] Grupo dashboard (/grupos/[id])
+- [x] Preferencias page (cuestionario 4 pasos)
+- [x] Menu page (ver opciones + votar + abrir/cerrar votación)
+- [x] Lista page (colaborativa, realtime, subcarpetas, permisos admin)
+- [x] API route: POST /api/grupos/[id]/generar-menu (Gemini)
+
+## Pendiente
+
+- [ ] Página ajustes del grupo (gestión de admins, editar nombre/budget)
+- [ ] Integrar precios Mercadona en lista de la compra (buscar producto → asignar precio)
+- [ ] Poblar lista automáticamente desde menú cerrado
+- [ ] Middleware de auth (redirigir a /auth si no hay sesión)
+- [ ] Deploy en Vercel
