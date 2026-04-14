@@ -2,7 +2,6 @@ import { redirect, notFound } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase-server'
 import { getGroupTypeLabel, formatPrice } from '@/lib/utils'
-import BottomNav from '@/components/BottomNav'
 
 export default async function GrupoDashboard({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -40,7 +39,7 @@ export default async function GrupoDashboard({ params }: { params: Promise<{ id:
   const doneCount = members?.filter((m: any) => m.preferences_done).length ?? 0
 
   return (
-    <div className="pb-20">
+    <div>
       <header className="px-4 pt-8 pb-4 border-b border-border">
         <Link href="/grupos" className="text-xs text-secondary hover:text-primary transition-colors block mb-3">
           Mis grupos
@@ -134,21 +133,7 @@ export default async function GrupoDashboard({ params }: { params: Promise<{ id:
             </Link>
           </div>
         </div>
-
-        {/* Ajustes (solo admin) */}
-        {isAdmin && (
-          <div className="px-4 py-4">
-            <Link
-              href={`/grupos/${id}/ajustes`}
-              className="text-sm text-secondary hover:text-primary transition-colors"
-            >
-              Ajustes del grupo
-            </Link>
-          </div>
-        )}
       </div>
-
-      <BottomNav />
     </div>
   )
 }

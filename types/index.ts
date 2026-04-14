@@ -7,7 +7,9 @@ export type DietaryRestriction =
   | 'huevo'
   | 'marisco'
 
-export type GroupType = 'viaje' | 'familia' | 'fiesta' | 'otro'
+export type GroupType = 'viaje' | 'amigos' | 'familia' | 'fiesta' | 'otro'
+export type CookingLevel = 'sencillo' | 'normal' | 'gourmet'
+export type BudgetMode = 'orientativo' | 'estricto'
 export type MealType = 'desayuno' | 'comida' | 'cena'
 export type MemberRole = 'admin' | 'member'
 export type MenuStatus = 'borrador' | 'votando' | 'cerrado'
@@ -28,6 +30,8 @@ export interface Group {
   id: string
   name: string
   type: GroupType
+  cooking_level: CookingLevel
+  budget_mode: BudgetMode
   budget_per_person: number
   duration_days: number
   invite_code: string
@@ -58,8 +62,16 @@ export interface GroupPreferences {
   breakfast_items: string[]
   takes_coffee: boolean
   coffee_type?: string
+  takes_milk: boolean
+  milk_type?: string
   takes_juice: boolean
+  juice_type?: string
+  fruit_types: string[]
+  embutido_types: string[]
   drinks: DrinkPreference[]
+  aperitivo: boolean
+  aperitivo_items: string[]
+  snack_items: string[]
   notes?: string
 }
 

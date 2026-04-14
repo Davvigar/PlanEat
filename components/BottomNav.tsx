@@ -3,19 +3,33 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
-const tabs = [
+const globalTabs = [
   { href: '/grupos', label: 'Grupos' },
   { href: '/perfil', label: 'Perfil' },
 ]
 
-export default function BottomNav() {
+function getGroupTabs(groupId: string) {
+  return [
+    { href: `/grupos/${groupId}`, label: 'Inicio' },
+    { href: `/grupos/${groupId}/menu`, label: 'Menú' },
+    { href: `/grupos/${groupId}/lista`, label: 'Lista' },
+    { href: `/grupos/${groupId}/ajustes`, label: 'Ajustes' },
+  ]
+}
+
+export default function BottomNav({ groupId }: { groupId?: string }) {
   const pathname = usePathname()
+
+  const tabs = groupId ? getGroupTabs(groupId) : globalTabs
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-50 bg-surface border-t border-border">
       <div className="mx-auto max-w-mobile flex">
         {tabs.map((tab) => {
-          const active = pathname === tab.href || pathname.startsWith(tab.href)
+          // Exact match para evitar que /grupos/[id] active /grupos/[id]/menu etc.
+          const active = groupId
+            ? pathname === tab.href
+            : pathname === tab.href || pathname.startsWith(tab.href + '/')
           return (
             <Link
               key={tab.href}

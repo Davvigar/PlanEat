@@ -1,5 +1,7 @@
 'use client'
 
+export const dynamic = 'force-dynamic'
+
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
@@ -31,11 +33,21 @@ export default function PerfilPage() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) { router.push('/auth'); return }
 
-      const { data } = await supabase
+      let { data } = await supabase
         .from('profiles')
         .select('*')
         .eq('user_id', user.id)
         .single()
+
+      // Crear perfil si no existe (por si el trigger falló en el registro)
+      if (!data) {
+        const { data: created } = await supabase
+          .from('profiles')
+          .insert({ user_id: user.id, name: user.email?.split('@')[0] ?? 'Usuario' })
+          .select('*')
+          .single()
+        data = created
+      }
 
       if (data) {
         setProfile(data)

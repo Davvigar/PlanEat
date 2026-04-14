@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase-server'
 import { generateMenu } from '@/lib/gemini'
 
+export const maxDuration = 60
+
 export async function POST(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -34,14 +36,17 @@ export async function POST(
 
   const profiles = members?.map((m: any) => m.profiles).filter(Boolean) ?? []
   const preferences = prefs ?? []
+  const memberCount = Math.max(1, members?.length ?? profiles.length)
 
   try {
     const days = await generateMenu({
       days: group.duration_days,
       budgetPerPerson: group.budget_per_person,
-      memberCount: profiles.length,
+      memberCount,
       profiles,
       preferences,
+      cookingLevel: group.cooking_level ?? 'normal',
+      groupType: group.type,
     })
 
     // Crear o actualizar el menu

@@ -1,15 +1,14 @@
 'use client'
 
-import { use, useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 import Button from '@/components/ui/Button'
-import Input from '@/components/ui/Input'
 import { formatPrice } from '@/lib/utils'
-import type { ShoppingItem, ShoppingSubcategory } from '@/types'
+import type { ShoppingItem, ShoppingSubcategory, MercadonaProduct } from '@/types'
 
-export default function ListaPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params)
+export default function ListaPage({ params }: { params: { id: string } }) {
+  const { id } = params
   const router = useRouter()
   const supabase = createClient()
 
@@ -18,6 +17,7 @@ export default function ListaPage({ params }: { params: Promise<{ id: string }> 
   const [items, setItems] = useState<ShoppingItem[]>([])
   const [isAdmin, setIsAdmin] = useState(false)
   const [profileId, setProfileId] = useState<string | null>(null)
+  const [memberCount, setMemberCount] = useState(1)
   const [loading, setLoading] = useState(true)
 
   // Add item state
@@ -28,6 +28,13 @@ export default function ListaPage({ params }: { params: Promise<{ id: string }> 
   // New subcat
   const [newSubcatName, setNewSubcatName] = useState('')
   const [showNewSubcat, setShowNewSubcat] = useState(false)
+
+  // Mercadona search
+  const [searchingItem, setSearchingItem] = useState<string | null>(null) // item id
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchResults, setSearchResults] = useState<MercadonaProduct[]>([])
+  const [searching, setSearching] = useState(false)
+  const searchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => { loadData() }, [id])
 
@@ -43,6 +50,23 @@ export default function ListaPage({ params }: { params: Promise<{ id: string }> 
     return () => { supabase.removeChannel(channel) }
   }, [listId])
 
+  // Mercadona search debounce
+  useEffect(() => {
+    if (!searchQuery.trim() || searchQuery.length < 2) {
+      setSearchResults([])
+      return
+    }
+    if (searchTimeout.current) clearTimeout(searchTimeout.current)
+    searchTimeout.current = setTimeout(async () => {
+      setSearching(true)
+      try {
+        const res = await fetch(`/api/mercadona/buscar?q=${encodeURIComponent(searchQuery)}`)
+        if (res.ok) setSearchResults(await res.json())
+      } catch {}
+      setSearching(false)
+    }, 400)
+  }, [searchQuery])
+
   async function loadData() {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) { router.push('/auth'); return }
@@ -52,6 +76,9 @@ export default function ListaPage({ params }: { params: Promise<{ id: string }> 
 
     const { data: membership } = await supabase.from('group_members').select('role').eq('group_id', id).eq('profile_id', profile.id).single()
     setIsAdmin(membership?.role === 'admin')
+
+    const { count } = await supabase.from('group_members').select('id', { count: 'exact', head: true }).eq('group_id', id)
+    setMemberCount(Math.max(1, count ?? 1))
 
     const { data: list } = await supabase.from('shopping_lists').select('id').eq('group_id', id).single()
     if (list) {
@@ -76,7 +103,6 @@ export default function ListaPage({ params }: { params: Promise<{ id: string }> 
     const { data } = await supabase.from('shopping_lists').insert({ group_id: id }).select().single()
     if (data) {
       setListId(data.id)
-      // Crear subcarpeta Mercadona por defecto
       const { data: subcat } = await supabase.from('shopping_subcategories').insert({
         list_id: data.id, name: 'Mercadona', created_by: profileId, position: 0,
       }).select().single()
@@ -127,6 +153,22 @@ export default function ListaPage({ params }: { params: Promise<{ id: string }> 
     setShowNewSubcat(false)
   }
 
+  async function assignMercadonaProduct(itemId: string, product: MercadonaProduct) {
+    await supabase.from('shopping_items').update({
+      price: product.unit_price,
+      mercadona_product_id: product.id,
+      name: product.display_name,
+    }).eq('id', itemId)
+    setItems(prev => prev.map(i =>
+      i.id === itemId
+        ? { ...i, price: product.unit_price, mercadona_product_id: product.id, name: product.display_name }
+        : i
+    ))
+    setSearchingItem(null)
+    setSearchQuery('')
+    setSearchResults([])
+  }
+
   const totalPrice = items.reduce((sum, i) => sum + (i.price ?? 0), 0)
   const checkedCount = items.filter(i => i.checked).length
 
@@ -140,10 +182,17 @@ export default function ListaPage({ params }: { params: Promise<{ id: string }> 
         </button>
         <div className="flex items-baseline justify-between">
           <h1 className="text-xl font-semibold text-primary">Lista de la compra</h1>
-          {totalPrice > 0 && <span className="text-sm text-secondary">~{formatPrice(totalPrice)}</span>}
+          {totalPrice > 0 && (
+            <div className="text-right">
+              <p className="text-sm font-medium text-primary">~{formatPrice(totalPrice)}</p>
+              {memberCount > 1 && (
+                <p className="text-xs text-secondary">~{formatPrice(totalPrice / memberCount)}/persona</p>
+              )}
+            </div>
+          )}
         </div>
         {items.length > 0 && (
-          <p className="text-xs text-secondary mt-0.5">{checkedCount}/{items.length} recogidos</p>
+          <p className="text-xs text-secondary mt-0.5">{checkedCount}/{items.length} recogidos · {memberCount} persona{memberCount !== 1 ? 's' : ''}</p>
         )}
       </header>
 
@@ -160,6 +209,54 @@ export default function ListaPage({ params }: { params: Promise<{ id: string }> 
         </div>
       )}
 
+      {/* Modal búsqueda Mercadona */}
+      {searchingItem && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-end" onClick={() => { setSearchingItem(null); setSearchQuery(''); setSearchResults([]) }}>
+          <div className="bg-surface w-full max-w-mobile mx-auto border-t border-border" onClick={e => e.stopPropagation()}>
+            <div className="px-4 pt-4 pb-2">
+              <p className="text-xs font-semibold text-secondary uppercase tracking-wider mb-3">Buscar en Mercadona</p>
+              <input
+                type="text"
+                autoFocus
+                placeholder="ej: leche entera..."
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                className="w-full bg-bg border border-border px-3 py-2.5 text-sm text-primary placeholder:text-secondary outline-none focus:border-primary transition-colors"
+              />
+            </div>
+            <div className="overflow-y-auto max-h-64">
+              {searching && (
+                <div className="px-4 py-3 text-xs text-secondary">Buscando...</div>
+              )}
+              {!searching && searchQuery.length >= 2 && searchResults.length === 0 && (
+                <div className="px-4 py-3 text-xs text-secondary">Sin resultados</div>
+              )}
+              {searchResults.map(product => (
+                <button
+                  key={product.id}
+                  onClick={() => assignMercadonaProduct(searchingItem, product)}
+                  className="w-full flex items-center justify-between px-4 py-3 border-t border-border hover:bg-border/20 transition-colors text-left"
+                >
+                  <div className="flex-1 min-w-0 mr-3">
+                    <p className="text-sm text-primary truncate">{product.display_name}</p>
+                    {product.unit_size && <p className="text-xs text-secondary mt-0.5">{product.unit_size}</p>}
+                  </div>
+                  <span className="text-sm font-medium text-primary shrink-0">{formatPrice(product.unit_price)}</span>
+                </button>
+              ))}
+            </div>
+            <div className="px-4 py-3 border-t border-border">
+              <button
+                onClick={() => { setSearchingItem(null); setSearchQuery(''); setSearchResults([]) }}
+                className="text-sm text-secondary hover:text-primary transition-colors"
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {listId && (
         <div>
           {/* Items sin subcarpeta */}
@@ -173,6 +270,7 @@ export default function ListaPage({ params }: { params: Promise<{ id: string }> 
                 isAdmin={isAdmin}
                 onToggle={toggleItem}
                 onDelete={deleteItem}
+                onSearchMercadona={setSearchingItem}
               />
             </div>
           )}
@@ -217,6 +315,7 @@ export default function ListaPage({ params }: { params: Promise<{ id: string }> 
                 isAdmin={isAdmin}
                 onToggle={toggleItem}
                 onDelete={deleteItem}
+                onSearchMercadona={setSearchingItem}
               />
             </div>
           ))}
@@ -255,12 +354,13 @@ export default function ListaPage({ params }: { params: Promise<{ id: string }> 
 }
 
 function ItemList({
-  items, isAdmin, onToggle, onDelete,
+  items, isAdmin, onToggle, onDelete, onSearchMercadona,
 }: {
   items: ShoppingItem[]
   isAdmin: boolean
   onToggle: (i: ShoppingItem) => void
   onDelete: (i: ShoppingItem) => void
+  onSearchMercadona: (id: string) => void
 }) {
   if (items.length === 0) return null
   return (
@@ -289,7 +389,21 @@ function ItemList({
             </div>
           </button>
           <div className="flex items-center gap-2 ml-2">
-            {item.price && <span className="text-xs text-secondary">{formatPrice(item.price)}</span>}
+            {item.price ? (
+              <button
+                onClick={() => onSearchMercadona(item.id)}
+                className="text-xs text-secondary hover:text-primary transition-colors"
+              >
+                {formatPrice(item.price)}
+              </button>
+            ) : (
+              <button
+                onClick={() => onSearchMercadona(item.id)}
+                className="text-xs text-secondary hover:text-accent transition-colors"
+              >
+                precio
+              </button>
+            )}
             {isAdmin && (
               <button
                 onClick={() => onDelete(item)}
