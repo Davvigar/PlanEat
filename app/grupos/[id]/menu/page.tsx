@@ -26,6 +26,9 @@ export default function MenuPage({ params }: { params: { id: string } }) {
   const [generating, setGenerating] = useState(false)
   const [loading, setLoading] = useState(true)
 
+  const [draggingId, setDraggingId] = useState<string | null>(null)
+  const [dragOverSlot, setDragOverSlot] = useState<{ day: number; meal_type: string } | null>(null)
+
   useEffect(() => { loadData() }, [id])
 
   async function loadData() {
@@ -97,6 +100,32 @@ export default function MenuPage({ params }: { params: { id: string } }) {
     setGenerating(false)
   }
 
+  async function handleDrop(targetDay: number, targetMealType: 'comida' | 'cena') {
+    if (!draggingId || !isAdmin || menu?.status !== 'borrador') {
+      setDraggingId(null)
+      setDragOverSlot(null)
+      return
+    }
+    const opt = options.find(o => o.id === draggingId)
+    if (!opt || (opt.day === targetDay && opt.meal_type === targetMealType)) {
+      setDraggingId(null)
+      setDragOverSlot(null)
+      return
+    }
+    const { error } = await supabase.from('menu_options')
+      .update({ day: targetDay, meal_type: targetMealType })
+      .eq('id', draggingId)
+    if (error) { alert(`Error al mover el plato: ${error.message}`); setDraggingId(null); setDragOverSlot(null); return }
+    setOptions(prev => prev.map(o =>
+      o.id === draggingId ? { ...o, day: targetDay, meal_type: targetMealType } : o
+    ))
+    setOptions(prev => prev.map(o =>
+      o.id === draggingId ? { ...o, day: targetDay, meal_type: targetMealType } : o
+    ))
+    setDraggingId(null)
+    setDragOverSlot(null)
+  }
+
   async function handleVote(option: MenuOption) {
     if (!profileId || menu?.status !== 'votando') return
     const key = `${option.day}-${option.meal_type}`
@@ -126,15 +155,15 @@ export default function MenuPage({ params }: { params: { id: string } }) {
     setMenu(prev => prev ? { ...prev, status: 'cerrado' } : null)
   }
 
-  // Agrupar por día
-  const byDay: DayGroup[] = []
-  options.forEach(opt => {
-    let day = byDay.find(d => d.day === opt.day)
-    if (!day) { day = { day: opt.day, comida: [], cena: [] }; byDay.push(day) }
-    if (opt.meal_type === 'comida') day.comida.push(opt)
-    else if (opt.meal_type === 'cena') day.cena.push(opt)
-  })
-  byDay.sort((a, b) => a.day - b.day)
+  // Collect all days that exist in options
+  const allDays = Array.from(new Set(options.map(o => o.day))).sort((a, b) => a - b)
+  const byDay: DayGroup[] = allDays.map(d => ({
+    day: d,
+    comida: options.filter(o => o.day === d && o.meal_type === 'comida'),
+    cena: options.filter(o => o.day === d && o.meal_type === 'cena'),
+  }))
+
+  const canDrag = isAdmin && menu?.status === 'borrador'
 
   if (loading) return <div className="px-4 pt-8 text-sm text-secondary">Cargando...</div>
 
@@ -156,6 +185,9 @@ export default function MenuPage({ params }: { params: { id: string } }) {
         </div>
         {memberCount > 0 && (
           <p className="text-xs text-secondary mt-1">{memberCount} persona{memberCount !== 1 ? 's' : ''} en el grupo</p>
+        )}
+        {canDrag && (
+          <p className="text-xs text-secondary mt-1">Arrastra los platos para moverlos entre días y comidas.</p>
         )}
       </header>
 
@@ -193,12 +225,35 @@ export default function MenuPage({ params }: { params: { id: string } }) {
             const mealOptions = mealType === 'comida' ? day.comida : day.cena
             const voted = votes[`${day.day}-${mealType}`]
             const skipped = isSkipped(day.day, mealType)
+            const isDropTarget = dragOverSlot?.day === day.day && dragOverSlot?.meal_type === mealType
 
             return (
-              <div key={mealType} className="border-t border-border">
+              <div
+                key={mealType}
+                className={[
+                  'border-t border-border transition-colors',
+                  isDropTarget ? 'bg-accent/5' : '',
+                ].join(' ')}
+                onDragOver={e => {
+                  if (!canDrag) return
+                  e.preventDefault()
+                  e.dataTransfer.dropEffect = 'move'
+                  setDragOverSlot({ day: day.day, meal_type: mealType })
+                }}
+                onDragLeave={e => {
+                  // Only clear if leaving the container entirely
+                  if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                    setDragOverSlot(null)
+                  }
+                }}
+                onDrop={e => { e.preventDefault(); handleDrop(day.day, mealType) }}
+              >
                 <div className="px-4 py-2 flex items-center justify-between">
                   <p className={`text-xs font-medium uppercase tracking-wide ${skipped ? 'text-border' : 'text-secondary'}`}>
                     {getMealTypeLabel(mealType)}
+                    {isDropTarget && (
+                      <span className="ml-2 text-accent normal-case font-normal">Soltar aquí</span>
+                    )}
                   </p>
                   {isAdmin && (
                     <button
@@ -215,47 +270,79 @@ export default function MenuPage({ params }: { params: { id: string } }) {
                     No hay {getMealTypeLabel(mealType).toLowerCase()} este día — no se incluirá en la lista de la compra
                   </div>
                 ) : (
-                  mealOptions.map(opt => {
-                    const isVoted = voted === opt.id
-                    const canVote = menu?.status === 'votando'
-                    return (
-                      <button
-                        key={opt.id}
-                        onClick={() => canVote && handleVote(opt)}
-                        disabled={!canVote}
-                        className={[
-                          'w-full text-left px-4 py-3 border-t border-border transition-colors',
-                          canVote ? 'hover:bg-border/20 active:bg-border/40' : '',
-                          isVoted ? 'bg-accent/5' : '',
-                        ].join(' ')}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex-1">
-                            <div className="flex items-center gap-2">
-                              {isVoted && (
-                                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" className="text-accent shrink-0">
-                                  <path d="M2 7L5.5 10.5L12 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-                                </svg>
-                              )}
-                              <p className={`text-sm font-medium ${isVoted ? 'text-accent' : 'text-primary'}`}>{opt.name}</p>
+                  <>
+                    {mealOptions.map(opt => {
+                      const isVoted = voted === opt.id
+                      const canVote = menu?.status === 'votando'
+                      const isDragging = draggingId === opt.id
+                      return (
+                        <div
+                          key={opt.id}
+                          draggable={canDrag}
+                          onDragStart={e => {
+                            e.dataTransfer.effectAllowed = 'move'
+                            setDraggingId(opt.id)
+                          }}
+                          onDragEnd={() => {
+                            setDraggingId(null)
+                            setDragOverSlot(null)
+                          }}
+                          onClick={() => canVote && handleVote(opt)}
+                          className={[
+                            'w-full text-left px-4 py-3 border-t border-border transition-colors',
+                            canVote ? 'hover:bg-border/20 active:bg-border/40 cursor-pointer' : '',
+                            canDrag ? 'cursor-grab active:cursor-grabbing' : '',
+                            isVoted ? 'bg-accent/5' : '',
+                            isDragging ? 'opacity-30' : '',
+                          ].join(' ')}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2">
+                                {canDrag && (
+                                  <svg width="10" height="14" viewBox="0 0 10 14" fill="none" className="text-border shrink-0 mt-0.5">
+                                    <circle cx="3" cy="2" r="1.5" fill="currentColor"/>
+                                    <circle cx="7" cy="2" r="1.5" fill="currentColor"/>
+                                    <circle cx="3" cy="7" r="1.5" fill="currentColor"/>
+                                    <circle cx="7" cy="7" r="1.5" fill="currentColor"/>
+                                    <circle cx="3" cy="12" r="1.5" fill="currentColor"/>
+                                    <circle cx="7" cy="12" r="1.5" fill="currentColor"/>
+                                  </svg>
+                                )}
+                                {isVoted && (
+                                  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" className="text-accent shrink-0">
+                                    <path d="M2 7L5.5 10.5L12 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                                  </svg>
+                                )}
+                                <p className={`text-sm font-medium ${isVoted ? 'text-accent' : 'text-primary'}`}>{opt.name}</p>
+                              </div>
+                              {opt.description && <p className="text-xs text-secondary mt-0.5 ml-4">{opt.description}</p>}
+                              {(() => {
+                                const voters = voteNames[opt.id] ?? []
+                                if (voters.length === 0) return null
+                                return (
+                                  <p className="text-xs text-secondary mt-1 ml-4">
+                                    {voters.length} voto{voters.length !== 1 ? 's' : ''}
+                                    {menu?.status === 'cerrado' && ` · ${voters.join(', ')}`}
+                                  </p>
+                                )
+                              })()}
                             </div>
-                            {opt.description && <p className="text-xs text-secondary mt-0.5 ml-4">{opt.description}</p>}
-                            {(() => {
-                              const voters = voteNames[opt.id] ?? []
-                              if (voters.length === 0) return null
-                              return (
-                                <p className="text-xs text-secondary mt-1 ml-4">
-                                  {voters.length} voto{voters.length !== 1 ? 's' : ''}
-                                  {menu?.status === 'cerrado' && ` · ${voters.join(', ')}`}
-                                </p>
-                              )
-                            })()}
+                            <span className="text-xs text-secondary shrink-0">{formatPrice(opt.total_cost)}</span>
                           </div>
-                          <span className="text-xs text-secondary shrink-0">{formatPrice(opt.total_cost)}</span>
                         </div>
-                      </button>
-                    )
-                  })
+                      )
+                    })}
+                    {/* Drop zone hint when slot is empty */}
+                    {mealOptions.length === 0 && (
+                      <div className={[
+                        'px-4 py-4 border-t border-border text-xs text-secondary text-center border-dashed',
+                        isDropTarget ? 'text-accent' : '',
+                      ].join(' ')}>
+                        {isDropTarget ? 'Soltar aquí' : 'Sin platos — arrastra uno aquí'}
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             )

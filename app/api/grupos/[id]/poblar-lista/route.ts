@@ -213,6 +213,21 @@ export async function POST(
     winningOptions.push(sorted[0])
   })
 
+  // Combina cantidades cuando tienen el mismo número y unidad ("500g" + "300g" → "800g")
+  function combineQty(q1: string, q2: string): string {
+    if (!q1) return q2
+    if (!q2) return q1
+    const re = /^~?(\d+(?:[.,]\d+)?)\s*([a-zA-Záéíóú]*)\s*$/i
+    const m1 = q1.trim().match(re)
+    const m2 = q2.trim().match(re)
+    if (m1 && m2 && m1[2].toLowerCase() === m2[2].toLowerCase()) {
+      const n = parseFloat(m1[1].replace(',', '.')) + parseFloat(m2[1].replace(',', '.'))
+      const rounded = Math.round(n * 10) / 10
+      return `${rounded}${m1[2]}`
+    }
+    return `${q1} + ${q2}`
+  }
+
   const ingredientMap: Record<string, { name: string; quantity: string; price: number }> = {}
   winningOptions.forEach(opt => {
     const ings = Array.isArray(opt.ingredients) ? opt.ingredients : []
@@ -220,6 +235,7 @@ export async function POST(
       const key = ing.name.toLowerCase().trim()
       if (ingredientMap[key]) {
         ingredientMap[key].price += ing.estimated_price ?? 0
+        ingredientMap[key].quantity = combineQty(ingredientMap[key].quantity, ing.quantity ?? '')
       } else {
         ingredientMap[key] = { name: ing.name, quantity: ing.quantity ?? '', price: ing.estimated_price ?? 0 }
       }

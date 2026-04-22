@@ -169,7 +169,10 @@ export default function ListaPage({ params }: { params: { id: string } }) {
     setSearchResults([])
   }
 
-  const totalPrice = items.reduce((sum, i) => sum + (i.price ?? 0), 0)
+  const combinadosIds = new Set(subcats.filter(s => s.name === 'Combinados').map(s => s.id))
+  const totalPrice = items
+    .filter(i => !i.subcategory_id || !combinadosIds.has(i.subcategory_id))
+    .reduce((sum, i) => sum + (i.price ?? 0), 0)
   const checkedCount = items.filter(i => i.checked).length
 
   if (loading) return <div className="px-4 pt-8 text-sm text-secondary">Cargando...</div>
@@ -313,6 +316,7 @@ export default function ListaPage({ params }: { params: { id: string } }) {
               <ItemList
                 items={items.filter(i => i.subcategory_id === sub.id)}
                 isAdmin={isAdmin}
+                hidePrice={sub.name === 'Combinados'}
                 onToggle={toggleItem}
                 onDelete={deleteItem}
                 onSearchMercadona={setSearchingItem}
@@ -354,10 +358,11 @@ export default function ListaPage({ params }: { params: { id: string } }) {
 }
 
 function ItemList({
-  items, isAdmin, onToggle, onDelete, onSearchMercadona,
+  items, isAdmin, hidePrice = false, onToggle, onDelete, onSearchMercadona,
 }: {
   items: ShoppingItem[]
   isAdmin: boolean
+  hidePrice?: boolean
   onToggle: (i: ShoppingItem) => void
   onDelete: (i: ShoppingItem) => void
   onSearchMercadona: (id: string) => void
@@ -389,7 +394,7 @@ function ItemList({
             </div>
           </button>
           <div className="flex items-center gap-2 ml-2">
-            {item.price ? (
+            {!hidePrice && (item.price ? (
               <button
                 onClick={() => onSearchMercadona(item.id)}
                 className="text-xs text-secondary hover:text-primary transition-colors"
@@ -403,7 +408,7 @@ function ItemList({
               >
                 precio
               </button>
-            )}
+            ))}
             {isAdmin && (
               <button
                 onClick={() => onDelete(item)}

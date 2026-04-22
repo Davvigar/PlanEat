@@ -15,7 +15,22 @@
       "Bash(npx tsc:*)",
       "Bash(git init:*)",
       "Bash(git add:*)",
-      "Bash(git commit:*)"
+      "Bash(git commit:*)",
+      "Bash(ls:*)",
+      "Bash(npx next build:*)",
+      "Bash(node -e:*)",
+      "Bash(npx next dev:*)",
+      "Bash(netstat:*)",
+      "Bash(taskkill:*)",
+      "Bash(cmd //c \"taskkill /PID 15544 /F && taskkill /PID 3124 /F\")",
+      "Bash(curl:*)",
+      "Bash(cmd //c:*)",
+      "Bash(for model in \"gemini-2.0-flash-001\" \"gemini-2.0-flash-lite-001\" \"gemini-2.5-pro\")",
+      "Bash(do)",
+      "Bash(done)",
+      "Bash(npm run build:*)",
+      "Bash(npm run dev:*)",
+      "WebSearch"
     ]
   }
 }

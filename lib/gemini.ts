@@ -123,7 +123,7 @@ IMPORTANTE: "comida" y "cena" deben ser arrays con EXACTAMENTE 3 objetos cada un
     contents: [{ parts: [{ text: prompt }] }],
     generationConfig: {
       temperature: 0.9,
-      maxOutputTokens: 8192,
+      maxOutputTokens: 32768,
       thinkingConfig: { thinkingBudget: 0 },
     },
   })
